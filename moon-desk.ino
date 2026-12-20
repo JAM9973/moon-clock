@@ -1,9 +1,11 @@
-// 3단계: Wi-Fi로 시각을 맞춰 지금의 달을 보여준다.
+// 4단계: Wi-Fi로 시각을 맞춰 지금의 달과 24시간 고리를 보여준다.
 #include <esp_system.h>
 #include <time.h>
 
 #include "src/astro/moon.hpp"
+#include "src/astro/sun_times.hpp"
 #include "src/display/MoonDisplay.hpp"
+#include "src/render/day_ring.hpp"
 #include "src/render/moon_image.hpp"
 #include "src/timekeeping/network_time.hpp"
 #include "src/timekeeping/sync_status.hpp"
@@ -21,16 +23,15 @@ static timekeeping::SyncStatus syncStatus;
 static Screen shown = Screen::None;
 static int64_t lastMinute = -1;
 
-static void drawMoon(const astro::MoonState& state) {
-  static lgfx::rgb888_t line[render::kMoonSize];
-  const render::MoonImage image(state);
-  const int left = 120 - render::kMoonRadius, top = 120 - render::kMoonRadius;
-  for (int row = 0; row < render::kMoonSize; ++row) {
-    for (int col = 0; col < render::kMoonSize; ++col) {
-      const render::Rgb c = image.pixel(col, row);
-      line[col] = lgfx::rgb888_t(c.r, c.g, c.b);
+// 달과 고리를 한 줄씩 합쳐 보내므로 서로 덮거나 깜빡이지 않는다.
+static void drawScreen(const render::MoonImage& moon, const render::DayRing& ring) {
+  static lgfx::rgb888_t line[render::kScreenSize];
+  for (int y = 0; y < render::kScreenSize; ++y) {
+    for (int x = 0; x < render::kScreenSize; ++x) {
+      const render::Rgb c = ring.over(render::moonOnScreen(moon, x, y), x, y);
+      line[x] = lgfx::rgb888_t(c.r, c.g, c.b);
     }
-    lcd.pushImage(left, top + row, render::kMoonSize, 1, line);
+    lcd.pushImage(0, y, render::kScreenSize, 1, line);
   }
 }
 
@@ -67,15 +68,19 @@ void loop() {
 
   if (wanted != shown || minute != lastMinute) {
     if (wanted == Screen::Moon) {
-      if (shown != Screen::Moon) lcd.fillScreen(TFT_BLACK);
       const time_t now = time(nullptr);
       const auto state = astro::moonState(now);
-      drawMoon(state);
+      const auto sun = astro::sunTimes(now, astro::kSeoul);
+      const int rise = astro::secondsOfKstDay(sun.rise), set = astro::secondsOfKstDay(sun.set);
+      const uint32_t started = millis();
+      drawScreen(render::MoonImage(state), render::DayRing(rise, set, astro::secondsOfKstDay(now)));
+      const uint32_t drawMs = millis() - started;
       const time_t kst = now + astro::kKstOffset;
       struct tm t;
       gmtime_r(&kst, &t);
-      Serial.printf("moon %04d-%02d-%02d %02d:%02d KST elongation=%.2f lit=%.3f\n", t.tm_year + 1900, t.tm_mon + 1,
-                    t.tm_mday, t.tm_hour, t.tm_min, state.elongation, state.illuminated);
+      Serial.printf("moon %04d-%02d-%02d %02d:%02d KST elongation=%.2f lit=%.3f sun=%02d:%02d-%02d:%02d draw=%ums\n", t.tm_year + 1900, t.tm_mon + 1,
+                    t.tm_mday, t.tm_hour, t.tm_min, state.elongation, state.illuminated,
+                    rise / 3600, rise / 60 % 60, set / 3600, set / 60 % 60, static_cast<unsigned>(drawMs));
     } else if (wanted == Screen::Warning && shown != Screen::Warning) {
       showWarning();
       Serial.println("warning shown");
