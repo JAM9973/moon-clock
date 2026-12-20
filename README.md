@@ -2,7 +2,9 @@
 
 작은 원형 화면에 **오늘의 달**을 보여주는 데스크 소품입니다.
 
-<img src="assets/photo.jpg" width="400" alt="원형 화면에 오늘의 달이 표시된 모습">
+| 1. 오늘의 달 | 2. 24시간 고리 추가 |
+|---|---|
+| <img src="assets/photo.jpg" width="380" alt="원형 화면에 오늘의 달이 표시된 모습"> | <img src="assets/photo-ring.jpg" width="380" alt="달 둘레에 은색 24시간 고리가 표시된 모습"> |
 
 USB 전원에 꽂으면 Wi-Fi로 현재 시각을 맞추고, 지금의 달 모양을 직접 계산해 1분마다 다시 그립니다.
 
